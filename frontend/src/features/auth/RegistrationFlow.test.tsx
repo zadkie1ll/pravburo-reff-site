@@ -41,6 +41,7 @@ describe("registration", () => {
     const user = userEvent.setup();
 
     await user.type(screen.getByLabelText("ФИО"), "Новый Партнёр");
+    await user.type(screen.getByLabelText("Телефон"), "89991234567");
     await user.type(screen.getByLabelText("Почта"), "new@example.com");
     await user.type(screen.getByLabelText("Пароль"), "secret1");
     await user.type(screen.getByLabelText("Повторите пароль"), "secret1");
@@ -55,6 +56,7 @@ describe("registration", () => {
       password: "secret1",
       password_repeat: "secret1",
       display_name: "Новый Партнёр",
+      phone: "89991234567",
       employment_format: "self_employed",
       payout_details: "Карта 2200",
       inn: "123456789012",
@@ -72,6 +74,7 @@ describe("registration", () => {
     const user = userEvent.setup();
 
     await user.type(screen.getByLabelText("ФИО"), "Новый Партнёр");
+    await user.type(screen.getByLabelText("Телефон"), "89991234567");
     await user.type(screen.getByLabelText("Почта"), "new@example.com");
     await user.type(screen.getByLabelText("Пароль"), "secret1");
     await user.type(screen.getByLabelText("Повторите пароль"), "secret2");

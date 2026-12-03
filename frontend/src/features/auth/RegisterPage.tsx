@@ -20,6 +20,7 @@ export function RegisterPage() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [passwordRepeat, setPasswordRepeat] = useState("");
+  const [phone, setPhone] = useState("");
   const [displayName, setDisplayName] = useState("");
   const [employmentFormat, setEmploymentFormat] = useState<
     "self_employed" | "individual_entrepreneur" | "individual"
@@ -34,6 +35,7 @@ export function RegisterPage() {
         email,
         password,
         password_repeat: passwordRepeat,
+        phone,
         display_name: displayName,
         employment_format: employmentFormat,
         payout_details: payoutDetails,
@@ -68,6 +70,16 @@ export function RegisterPage() {
           autoComplete="email"
           value={email}
           onChange={(event) => setEmail(event.target.value)}
+        />
+        <Field
+          label="Телефон"
+          name="phone"
+          type="tel"
+          autoComplete="tel"
+          maxLength={30}
+          required
+          value={phone}
+          onChange={(event) => setPhone(event.target.value)}
         />
         <Field
           label="Пароль"
@@ -107,10 +119,15 @@ export function RegisterPage() {
           name="payout_details"
           maxLength={200}
           required
-          placeholder="Номер карты или расчётный счёт"
+          placeholder="Номер карты или телефон и банк получателя"
+          aria-describedby="payout-details-help"
           value={payoutDetails}
           onChange={(event) => setPayoutDetails(event.target.value)}
         />
+        <p id="payout-details-help" className="hint">
+          Укажите номер банковской карты или номер телефона для перевода через СБП. При переводе по
+          номеру телефона укажите банк получателя.
+        </p>
         <Field
           label="ИНН"
           name="inn"

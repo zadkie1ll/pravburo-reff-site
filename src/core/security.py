@@ -78,6 +78,12 @@ def normalize_phone(value: str) -> str:
     return f"+{digits}"
 
 
+def normalize_registration_phone(value: str) -> str:
+    if any(character not in "0123456789+()- .\u00a0" for character in value):
+        raise ValueError("Укажите корректный номер телефона")
+    return normalize_phone(value)
+
+
 def masked_phone(phone: str) -> str:
     digits = "".join(character for character in phone if character.isdigit())
     if len(digits) < 2:

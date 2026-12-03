@@ -7,11 +7,18 @@ from fastapi import APIRouter, Depends
 from pravburo_ref_common.database import get_session
 from pravburo_ref_common.models import Agent, AgentRole, EmploymentFormat
 from pydantic import BaseModel, Field
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.core.config import get_settings
 from src.core.email import send_admin_profile_change_notice
-from src.services.profile import EMPLOYMENT_FORMAT_OPTIONS, validate_inn
+from src.core.security import normalize_registration_phone
+from src.services.profile import (
+    EMPLOYMENT_FORMAT_OPTIONS,
+    ProfileInput,
+    update_profile,
+    validate_inn,
+)
 from src.web.api_dependencies import ApiSessionAgent, CsrfProtected
 from src.web.api_errors import ApiError
 from src.web.routes.api_auth import NextResponse
@@ -37,14 +44,17 @@ class OnboardingRequest(BaseModel):
     display_name: str = Field(default="", max_length=200)
     payout_details: str = Field(default="", max_length=200)
     inn: str = Field(default="", max_length=12)
+    phone: str = Field(default="", max_length=30)
 
 
 def _already_done(agent: Agent) -> bool:
     if agent.role == AgentRole.ADMIN or agent.employment_format is None:
         return agent.role == AgentRole.ADMIN
-    return bool(agent.display_name.strip() and agent.payout_details and (
-        agent.employment_format == EmploymentFormat.INDIVIDUAL or agent.inn
-    ))
+    return bool(
+        agent.display_name.strip()
+        and agent.payout_details
+        and (agent.employment_format == EmploymentFormat.INDIVIDUAL or agent.inn)
+    )
 
 
 @router.get("", response_model=OnboardingOptions)
@@ -74,21 +84,33 @@ async def choose_format(
             400, "profile_invalid", "Укажите реквизиты для выплат", {"payout_details": "required"}
         )
     try:
+        phone = normalize_registration_phone(body.phone)
+    except ValueError as exc:
+        raise ApiError(400, "profile_invalid", str(exc), {"phone": "invalid"}) from exc
+    try:
         inn = validate_inn(body.employment_format, body.inn)
     except ValueError as exc:
         raise ApiError(400, "profile_invalid", str(exc), {"inn": "invalid"}) from exc
 
     stored_agent = await session.get(Agent, agent.id)
-    stored_agent.employment_format = body.employment_format
-    stored_agent.display_name = display_name
-    stored_agent.payout_details = payout_details
-    stored_agent.inn = inn
-    await session.commit()
+    try:
+        await update_profile(
+            session,
+            stored_agent,
+            ProfileInput(display_name, body.employment_format, payout_details, inn or "", phone),
+        )
+    except ValueError as exc:
+        raise ApiError(409, "phone_conflict", str(exc)) from exc
+    except IntegrityError as exc:
+        await session.rollback()
+        raise ApiError(
+            409, "phone_conflict", "Этот номер телефона уже используется другим аккаунтом"
+        ) from exc
 
     admin_emails = list(get_settings().admin_email_set)
     if admin_emails:
         try:
-            changed_fields = ["ФИО", "реквизиты для выплат", "формат сотрудничества"]
+            changed_fields = ["ФИО", "реквизиты для выплат", "формат сотрудничества", "телефон"]
             if inn:
                 changed_fields.append("ИНН")
             await send_admin_profile_change_notice(

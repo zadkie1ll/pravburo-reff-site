@@ -18,6 +18,9 @@ class FakeDbSession:
     async def get(self, model, key):
         return self.agent
 
+    async def scalar(self, statement):
+        return None
+
     async def commit(self) -> None:
         self.commits += 1
 
@@ -99,6 +102,7 @@ def test_choosing_a_format_saves_it_and_notifies_admins(client, as_agent, notice
         json={
             "employment_format": "self_employed",
             "payout_details": "Карта 2200",
+            "phone": "8 (999) 123-45-67",
             "inn": "123456789012",
         },
         headers=_csrf(client),
@@ -106,8 +110,9 @@ def test_choosing_a_format_saves_it_and_notifies_admins(client, as_agent, notice
 
     assert response.json() == {"next": "/cabinet"}
     assert agent.employment_format == EmploymentFormat.SELF_EMPLOYED
+    assert agent.phone_normalized == "+79991234567"
     assert db.commits == 1
-    assert notices == [["ФИО", "реквизиты для выплат", "формат сотрудничества", "ИНН"]]
+    assert notices == [["ФИО", "реквизиты для выплат", "формат сотрудничества", "телефон", "ИНН"]]
 
 
 def test_choosing_again_does_not_change_the_saved_format(client, as_agent, notices) -> None:
@@ -147,3 +152,22 @@ def test_logout_ends_the_session(client) -> None:
 
     assert response.json() == {"next": "/login"}
     assert response.status_code == 200
+
+
+@pytest.mark.parametrize("phone", ["", "123", "hello79991234567"])
+def test_first_social_login_requires_valid_phone(client, as_agent, phone):
+    agent = _fresh_agent()
+    db = as_agent(agent)
+    response = client.post(
+        URL,
+        json={
+            "employment_format": "individual",
+            "display_name": "Партнёр",
+            "payout_details": "Карта 2200",
+            "phone": phone,
+        },
+        headers=_csrf(client),
+    )
+    assert response.status_code == 400
+    assert response.json()["error"]["fields"]["phone"] == "invalid"
+    assert db.commits == 0

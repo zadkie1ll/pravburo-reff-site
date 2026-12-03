@@ -19,6 +19,7 @@ export function OnboardingPage() {
   const { data, isPending, isError } = useOnboardingOptions();
   const choose = useChooseFormat();
   const [selected, setSelected] = useState<EmploymentFormat | null>(null);
+  const [phone, setPhone] = useState("");
   const [displayName, setDisplayName] = useState("");
   const [payoutDetails, setPayoutDetails] = useState("");
   const [inn, setInn] = useState("");
@@ -35,6 +36,7 @@ export function OnboardingPage() {
     if (selected) {
       choose.mutate({
         employment_format: selected,
+        phone,
         display_name: displayName,
         payout_details: payoutDetails,
         inn,
@@ -69,14 +71,29 @@ export function OnboardingPage() {
             onChange={(event) => setDisplayName(event.target.value)}
           />
           <Field
+            label="Телефон"
+            name="phone"
+            type="tel"
+            autoComplete="tel"
+            maxLength={30}
+            required
+            value={phone}
+            onChange={(event) => setPhone(event.target.value)}
+          />
+          <Field
             label="Реквизиты для выплат"
             name="payout_details"
             maxLength={200}
             required
-            placeholder="Номер карты или расчётный счёт"
+            placeholder="Номер карты или телефон и банк получателя"
+            aria-describedby="payout-details-help"
             value={payoutDetails}
             onChange={(event) => setPayoutDetails(event.target.value)}
           />
+          <p id="payout-details-help" className="hint">
+            Укажите номер банковской карты или номер телефона для перевода через СБП. При переводе
+            по номеру телефона укажите банк получателя.
+          </p>
           <div className="option-list">
             {data.options.map((option) => (
               <label className="option-card" key={option.value}>

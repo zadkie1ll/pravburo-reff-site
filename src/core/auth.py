@@ -12,6 +12,7 @@ from pravburo_ref_common.models import (
     PendingRegistration,
 )
 from sqlalchemy import delete, select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.core.config import get_settings
@@ -24,6 +25,7 @@ from src.core.security import (
     verify_password,
 )
 from src.core.totp import generate_secret, verify_totp
+from src.services.agents import link_agent_to_referrer
 
 
 @dataclass(frozen=True, slots=True)
@@ -32,6 +34,11 @@ class RegistrationProfile:
     employment_format: EmploymentFormat
     payout_details: str
     inn: str
+    phone: str
+
+
+class RegistrationConflict(ValueError):
+    pass
 
 
 async def authenticate(session: AsyncSession, email: str, password: str) -> Agent | None:
@@ -91,6 +98,7 @@ async def begin_registration(
     pending = PendingRegistration(
         token=token,
         email=normalized,
+        phone_normalized=profile.phone,
         password_hash=hash_password(password),
         code_hash=hash_code(token, code),
         expires_at=datetime.now(UTC) + timedelta(seconds=settings.registration_code_ttl_seconds),
@@ -113,8 +121,11 @@ async def confirm_registration(session: AsyncSession, token: str, code: str) -> 
         await session.commit()
         raise ValueError("Неверный или просроченный код")
     settings = get_settings()
+    if not pending.phone_normalized:
+        raise RegistrationConflict("Начните регистрацию заново и укажите номер телефона")
     agent = Agent(
         email=pending.email,
+        phone_normalized=pending.phone_normalized,
         role=AgentRole.ADMIN if pending.email in settings.admin_email_set else AgentRole.AGENT,
         display_name=pending.display_name,
         employment_format=pending.employment_format,
@@ -122,7 +133,15 @@ async def confirm_registration(session: AsyncSession, token: str, code: str) -> 
         inn=pending.inn,
     )
     session.add(agent)
-    await session.flush()
+    try:
+        await session.flush()
+    except IntegrityError as exc:
+        await session.rollback()
+        raise RegistrationConflict(
+            "Почта или телефон уже используются. Войдите в аккаунт или начните регистрацию заново"
+        ) from exc
+    if agent.role == AgentRole.AGENT:
+        await link_agent_to_referrer(session, agent)
     session.add(AgentCredential(agent_id=agent.id, password_hash=pending.password_hash))
     await session.delete(pending)
     await session.commit()

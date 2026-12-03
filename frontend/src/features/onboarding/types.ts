@@ -12,6 +12,7 @@ export interface OnboardingOptions {
 }
 
 export interface OnboardingRequest {
+  phone: string;
   employment_format: EmploymentFormat;
   display_name: string;
   payout_details: string;

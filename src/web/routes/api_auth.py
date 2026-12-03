@@ -15,6 +15,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.core.auth import (
+    RegistrationConflict,
     RegistrationProfile,
     authenticate,
     begin_password_reset,
@@ -24,7 +25,7 @@ from src.core.auth import (
 )
 from src.core.config import get_settings
 from src.core.email import send_code
-from src.core.security import normalize_email, valid_email
+from src.core.security import normalize_email, normalize_registration_phone, valid_email
 from src.core.telegram import send_new_partner_notice
 from src.services.profile import validate_inn
 from src.services.protection import login_rate_limiter
@@ -89,6 +90,7 @@ async def login(request: Request, session: Session, body: LoginRequest) -> NextR
 
 class RegisterRequest(BaseModel):
     email: str = Field(max_length=254)
+    phone: str = Field(min_length=1, max_length=30)
     password: str = Field(max_length=256)
     password_repeat: str = Field(max_length=256)
     display_name: str = Field(min_length=1, max_length=200)
@@ -145,6 +147,10 @@ async def register(request: Request, session: Session, body: RegisterRequest) ->
     if fields:
         raise ApiError(400, "validation_error", "Заполните обязательные поля", fields)
     try:
+        phone = normalize_registration_phone(body.phone)
+    except ValueError as exc:
+        raise ApiError(400, "validation_error", str(exc), {"phone": "invalid"}) from exc
+    try:
         inn = validate_inn(body.employment_format, body.inn)
     except ValueError as exc:
         raise ApiError(400, "validation_error", str(exc), {"inn": "invalid"}) from exc
@@ -158,6 +164,7 @@ async def register(request: Request, session: Session, body: RegisterRequest) ->
                 employment_format=body.employment_format,
                 payout_details=payout_details,
                 inn=inn or "",
+                phone=phone,
             ),
         )
         if pending is not None:
@@ -178,6 +185,8 @@ async def register_confirm(request: Request, session: Session, body: CodeRequest
         agent = await confirm_registration(
             session, request.session.get("registration_token", ""), body.code
         )
+    except RegistrationConflict as exc:
+        raise ApiError(409, "registration_conflict", str(exc)) from exc
     except ValueError as exc:
         raise ApiError(400, "invalid_code", str(exc)) from exc
     if agent.role == AgentRole.AGENT:

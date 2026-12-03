@@ -10,6 +10,7 @@ export interface LoginRequest {
 }
 
 export interface RegisterRequest {
+  phone: string;
   email: string;
   password: string;
   password_repeat: string;

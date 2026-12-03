@@ -153,6 +153,7 @@ def _post(client, path: str, body: dict):
 
 
 REGISTER = {
+    "phone": "8 (999) 123-45-67",
     "email": "New@Example.com",
     "password": "secret1",
     "password_repeat": "secret1",
@@ -167,6 +168,8 @@ REGISTER = {
     ("patch", "field"),
     [
         ({"email": "not-an-email"}, "email"),
+        ({"phone": "hello79991234567"}, "phone"),
+        ({"phone": "123"}, "phone"),
         ({"password": "abc", "password_repeat": "abc"}, "password"),
         ({"password_repeat": "different"}, "password_repeat"),
     ],
@@ -184,6 +187,7 @@ def test_register_validates_input(client, side_effects, patch, field) -> None:
 def test_register_sends_a_code_and_remembers_the_token(client, side_effects, monkeypatch) -> None:
     async def begin(session, email, password, profile):
         assert email == "new@example.com"
+        assert profile.phone == "+79991234567"
         assert profile.display_name == "Новый Партнёр"
         assert profile.payout_details == "Карта 2200 0000 0000 0000"
         return FakePending(), "123456"

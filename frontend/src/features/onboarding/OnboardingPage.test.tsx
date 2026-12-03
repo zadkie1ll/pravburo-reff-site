@@ -45,6 +45,7 @@ describe("OnboardingPage", () => {
     const button = await screen.findByRole("button", { name: "Продолжить" });
     expect(button).toBeDisabled();
     await user.type(screen.getByLabelText("ФИО"), "Новый Партнёр");
+    await user.type(screen.getByLabelText("Телефон"), "89991234567");
     await user.type(screen.getByLabelText("Реквизиты для выплат"), "Карта 2200");
     await user.type(screen.getByLabelText("ИНН"), "123456789012");
     await user.click(screen.getByLabelText(/Самозанятый/));
@@ -54,6 +55,7 @@ describe("OnboardingPage", () => {
     expect(sentBody(api, "/site/onboarding")).toEqual({
       employment_format: "self_employed",
       display_name: "Новый Партнёр",
+      phone: "89991234567",
       payout_details: "Карта 2200",
       inn: "123456789012",
     });

@@ -20,6 +20,18 @@ export function CabinetPage() {
 
   return (
     <>
+      <aside className="payout-details-reminder" aria-labelledby="payout-details-reminder-title">
+        <div>
+          <strong id="payout-details-reminder-title">Актуальность реквизитов для выплат</strong>
+          <p>
+            При изменении банковских реквизитов своевременно обновите их в профиле. Указанные данные
+            используются для перечисления вашего вознаграждения.
+          </p>
+        </div>
+        <AppLink className="nav-link" to="/profile">
+          Обновить реквизиты
+        </AppLink>
+      </aside>
       <section className="hero hero-wide">
         <p className="eyebrow">Личный кабинет</p>
         <div className="hero-header-row">
