@@ -114,7 +114,8 @@ export function WorkflowFields({
   const values = keepAmounts ? initial : defaults.data;
   const curator = workflow?.curator_name ?? defaults.data?.curator_name;
   const stage = (key: string) => workflow?.stages.find((item) => item.key === key);
-  const locked = (key: string) => ["paid", "rejected"].includes(stage(key)?.status ?? "");
+  const locked = (key: string) =>
+    ["paid", "rejected", "credited"].includes(stage(key)?.status ?? "");
   const amount = (key: "advance" | "main" | "curator") => (
     <Field
       key={`${key}-${values?.[`${key}_amount`]}`}

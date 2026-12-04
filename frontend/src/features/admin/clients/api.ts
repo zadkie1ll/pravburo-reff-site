@@ -185,7 +185,16 @@ export interface WorkflowInput {
   main_paid_on: string | null;
   curator_paid_on: string | null;
 }
+export interface WorkflowCredit {
+  kind: string;
+  amount: string;
+  date: string;
+  beneficiary: "agent" | "client";
+}
 export interface WorkflowStage {
+  credited_amount?: string;
+  remaining_amount?: string;
+  can_credit?: boolean;
   key: string;
   label: string;
   amount: string;
@@ -197,6 +206,7 @@ export interface WorkflowStage {
   historical: boolean;
 }
 export interface ClientWorkflow {
+  credits?: WorkflowCredit[];
   next_due_on?: string | null;
   curator_phone?: string | null;
   version: number;
@@ -256,6 +266,25 @@ export function usePayWorkflow(id: number) {
         version: body.version,
         paid_on: body.paid_on,
       }),
+    onSuccess: () => {
+      void client.invalidateQueries({ queryKey: ["admin"] });
+    },
+  });
+}
+
+export function useCreditWorkflow(id: number) {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: ({
+      kind,
+      ...body
+    }: {
+      kind: string;
+      version: number;
+      amount: string;
+      credited_on: string;
+      beneficiary: "agent" | "client";
+    }) => apiPost<ClientWorkflow>(`${WORKFLOW}/${id}/${kind}/credit`, body),
     onSuccess: () => {
       void client.invalidateQueries({ queryKey: ["admin"] });
     },

@@ -221,6 +221,7 @@ async def test_status_filter_narrows_the_calendar(world: World) -> None:
         "pending",
         "scheduled",
         "overdue",
+        "credited",
         "paid",
         "rejected",
     }

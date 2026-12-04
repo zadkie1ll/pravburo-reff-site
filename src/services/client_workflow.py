@@ -191,6 +191,17 @@ async def workflow_defaults(session: AsyncSession, agent_id: int, contract_date:
     )
 
 
+def known_signed_contract(body: WorkflowInput) -> bool:
+    return body.contract_status == "signed" and body.contract_date is not None
+
+
+def credit_total(data: dict, key: str) -> Decimal:
+    return sum(
+        (Decimal(row["amount"]) for row in data.get("credits", []) if row["kind"] == key),
+        Decimal(0),
+    )
+
+
 async def save_workflow(
     session: AsyncSession, record: ExistingClientImport, body: WorkflowInput, admin_id: int
 ) -> None:
@@ -218,6 +229,19 @@ async def save_workflow(
     previous = stage_plan(original, curator_id) if original else {}
     for key in KINDS:
         stage = plan[key]
+        credited = credit_total(old or {}, key)
+        if credited and (
+            stage["amount"] < credited
+            or stage["historical"]
+            or not known_signed_contract(body)
+            or any(
+                row["kind"] == key and date.fromisoformat(row["date"]) < body.contract_date
+                for row in old.get("credits", [])
+            )
+        ):
+            raise WorkflowConflict(
+                "Нельзя уменьшить сумму ниже зачтённой или убрать договор с зачётами"
+            )
         # Imported history remains immutable and never enters new accrual totals.
         if original and previous[key]["historical"]:
             if any(
@@ -244,7 +268,7 @@ async def save_workflow(
                 raise WorkflowConflict(
                     "Для существующего начисления используйте кнопку «Отметить выплаченным»"
                 )
-            if reward.paid_at or reward.status == RewardStatus.REJECTED:
+            if reward.paid_at or reward.fully_credited or reward.status == RewardStatus.REJECTED:
                 if any(
                     stage[field] != previous[key][field] for field in ("amount", "due", "eligible")
                 ):
@@ -276,6 +300,15 @@ async def save_workflow(
             if key == "advance"
             else datetime.now(UTC),
             amount=stage["amount"],
+            credited_amount=credited,
+            credited_on=max(
+                (
+                    date.fromisoformat(row["date"])
+                    for row in (old or {}).get("credits", [])
+                    if row["kind"] == key
+                ),
+                default=None,
+            ),
             payout_due_date=stage["due"],
             status=RewardStatus.APPROVED,
             decided_at=datetime.now(UTC),
@@ -294,6 +327,7 @@ async def save_workflow(
         input=body.model_dump(mode="json"),
         reward_ids=ids,
         curator_id=curator_id,
+        credits=(old or {}).get("credits", []),
     )
     # Keep the old singular editor from repricing a structured settlement.
     record.current_reward_id = None
@@ -316,6 +350,8 @@ async def workflow_view(session: AsyncSession, record: ExistingClientImport) -> 
             if key in data["reward_ids"]
             else None
         )
+        credited = credit_total(data, key)
+        remaining = stage["amount"] - credited
         historical = stage["historical"]
         paid = reward.paid_at.date() if reward and reward.paid_at else historical
         status = (
@@ -327,15 +363,23 @@ async def workflow_view(session: AsyncSession, record: ExistingClientImport) -> 
             if reward
             else "waiting"
         )
+        if credited and remaining == 0:
+            status = "credited"
         if stage["amount"] == 0:
             status = "none"
         if reward and status == "ready":
-            outstanding += reward.amount
+            outstanding += reward.cash_amount
         result.append(
             dict(
                 key=key,
                 label=LABELS[key],
                 amount=str(reward.amount if reward and not historical else stage["amount"]),
+                credited_amount=str(credited),
+                remaining_amount=str(remaining if not paid else 0),
+                can_credit=known_signed_contract(body)
+                and remaining > 0
+                and not paid
+                and status != "rejected",
                 due_on=stage["due"],
                 paid_on=paid,
                 status=status,
@@ -353,6 +397,8 @@ async def workflow_view(session: AsyncSession, record: ExistingClientImport) -> 
         status_label = "Ждём поступления от 8 000 ₽"
     elif advance["status"] == "ready":
         status_label = "Ожидает выплаты аванса"
+    elif all(row["status"] in ("paid", "credited", "none") for row in result):
+        status_label = "Все обязательства погашены" if data.get("credits") else "Всё выплачено"
     elif not body.deposit_paid_on:
         status_label = "Ждём оплаты депозита клиентом"
     elif any(row["status"] == "ready" for row in result):
@@ -369,6 +415,7 @@ async def workflow_view(session: AsyncSession, record: ExistingClientImport) -> 
         version=data["version"],
         input=data["input"],
         stages=result,
+        credits=data.get("credits", []),
         status_label=status_label,
         outstanding=str(outstanding),
         next_due_on=min(
@@ -379,3 +426,54 @@ async def workflow_view(session: AsyncSession, record: ExistingClientImport) -> 
         curator_id=data.get("curator_id"),
         curator_phone=curator.phone_normalized if curator else None,
     )
+
+
+async def credit_stage(
+    session: AsyncSession,
+    record: ExistingClientImport,
+    *,
+    version: int,
+    kind: str,
+    amount: Decimal,
+    credited_on: date,
+    beneficiary: str,
+    admin_id: int,
+) -> None:
+    data = record.workflow_data
+    if not data or data["version"] != version:
+        raise WorkflowConflict("Данные изменились. Обновите страницу")
+    body = WorkflowInput.model_validate(data["input"])
+    if not known_signed_contract(body):
+        raise ValueError("Сначала укажите дату подписанного договора")
+    if not body.contract_date <= credited_on <= datetime.now(MOSCOW).date():
+        raise ValueError("Дата зачёта должна быть между датой договора и сегодняшним днём")
+    stage = stage_plan(body, data.get("curator_id"))[kind]
+    if stage["historical"] or stage["amount"] <= 0:
+        raise WorkflowConflict("Для этого этапа зачёт недоступен")
+    total = credit_total(data, kind) + amount
+    if amount <= 0 or total > stage["amount"]:
+        raise ValueError("Сумма зачёта превышает остаток вознаграждения")
+    reward_id = data["reward_ids"].get(kind)
+    if reward_id is not None:
+        reward = await session.get(Reward, reward_id, with_for_update=True, populate_existing=True)
+        if reward is None or reward.paid_at or reward.status != RewardStatus.APPROVED:
+            raise WorkflowConflict("Начисление уже закрыто или недоступно для зачёта")
+        if reward.amount != stage["amount"]:
+            raise WorkflowConflict("Сумма начисления изменилась. Обновите карточку")
+        reward.credited_amount = total
+        reward.credited_on = credited_on
+    record.workflow_data = {
+        **data,
+        "version": version + 1,
+        "credits": [
+            *data.get("credits", []),
+            {
+                "kind": kind,
+                "amount": str(amount),
+                "date": credited_on.isoformat(),
+                "beneficiary": beneficiary,
+                "admin_id": admin_id,
+                "created_at": datetime.now(UTC).isoformat(),
+            },
+        ],
+    }

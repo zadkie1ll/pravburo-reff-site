@@ -19,6 +19,7 @@ STATUS_LABELS = {
     "scheduled": "Запланировано",
     "overdue": "Просрочено",
     "paid": "Выплачено",
+    "credited": "Зачтено в оплату РЮ",
     "rejected": "Отклонено",
 }
 
@@ -72,6 +73,8 @@ class PayoutRow:
 
 
 def _status_slug(reward: Reward, overdue_days: int, today: date) -> str:
+    if reward.fully_credited:
+        return "credited"
     if reward.status == RewardStatus.REJECTED:
         return "rejected"
     if reward.status == RewardStatus.PENDING:
@@ -85,6 +88,8 @@ def _status_slug(reward: Reward, overdue_days: int, today: date) -> str:
 
 
 def _target_date(reward: Reward, overdue_days: int) -> date | None:
+    if reward.fully_credited:
+        return reward.credited_on
     if reward.paid_at is not None:
         return reward.paid_at.date()
     if reward.payout_due_date is not None:
@@ -120,7 +125,9 @@ async def list_payout_rows(
                 agent_name=agent_display_name or agent_email or f"#{reward.agent_id}",
                 client_name=client_name or "—",
                 type_label=REWARD_TYPE_LABELS.get(reward.reward_type, reward.reward_type.value),
-                amount_label=format_amount(reward.amount),
+                amount_label=format_amount(
+                    reward.credited_amount if reward.fully_credited else reward.cash_amount
+                ),
                 status_slug=slug,
                 status_label=STATUS_LABELS.get(slug, slug),
                 target_date=_target_date(reward, overdue_days),
@@ -164,7 +171,12 @@ def build_calendar(
 
 async def mark_paid(session: AsyncSession, reward_id: int) -> Reward | None:
     reward = await session.get(Reward, reward_id, with_for_update=True, populate_existing=True)
-    if reward is None or reward.status != RewardStatus.APPROVED or reward.paid_at is not None:
+    if (
+        reward is None
+        or reward.status != RewardStatus.APPROVED
+        or reward.paid_at is not None
+        or reward.fully_credited
+    ):
         return None
     reward.paid_at = datetime.now(UTC)
     await session.commit()

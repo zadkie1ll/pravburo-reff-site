@@ -16,8 +16,11 @@ from pydantic import BaseModel, Field
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.services.client_workflow import (
+    Day,
+    Money,
     WorkflowConflict,
     WorkflowInput,
+    credit_stage,
     save_workflow,
     workflow_defaults,
     workflow_view,
@@ -105,9 +108,18 @@ async def pay_stage(
         if reward_id is None:
             continue
         reward = await session.get(Reward, reward_id, with_for_update=True, populate_existing=True)
-        if reward is not None and reward.paid_at is not None and kind == "main":
+        if (
+            reward is not None
+            and (reward.paid_at is not None or reward.fully_credited)
+            and kind == "main"
+        ):
             continue
-        if reward is None or reward.status != RewardStatus.APPROVED or reward.paid_at is not None:
+        if (
+            reward is None
+            or reward.status != RewardStatus.APPROVED
+            or reward.paid_at is not None
+            or reward.fully_credited
+        ):
             raise ApiError(
                 409, "not_payable", "Начисление уже выплачено или недоступно для выплаты"
             )
@@ -121,4 +133,39 @@ async def pay_stage(
     await session.commit()
     for reward in paid:
         await _tell_partner(session, reward)
+    return await workflow_view(session, record)
+
+
+class CreditRequest(BaseModel):
+    version: int = Field(ge=1)
+    amount: Money
+    credited_on: Day
+    beneficiary: Literal["agent", "client"]
+
+
+@router.post("/{application_id}/{kind}/credit", dependencies=[CsrfProtected])
+async def credit(
+    admin: ApiAdmin,
+    session: Session,
+    application_id: int,
+    kind: Literal["advance", "main", "bonus", "curator"],
+    body: CreditRequest,
+):
+    record = await load(session, application_id, True)
+    try:
+        await credit_stage(
+            session,
+            record,
+            version=body.version,
+            kind=kind,
+            amount=body.amount,
+            credited_on=body.credited_on,
+            beneficiary=body.beneficiary,
+            admin_id=admin.id,
+        )
+        await session.commit()
+    except WorkflowConflict as exc:
+        raise ApiError(409, "workflow_conflict", str(exc)) from exc
+    except ValueError as exc:
+        raise ApiError(400, "invalid_credit", str(exc)) from exc
     return await workflow_view(session, record)

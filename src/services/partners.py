@@ -91,6 +91,7 @@ async def list_partners(
     overdue = and_(
         Reward.status == RewardStatus.APPROVED,
         Reward.paid_at.is_(None),
+        Reward.amount > Reward.credited_amount,
         or_(
             Reward.payout_due_date < today,
             and_(Reward.payout_due_date.is_(None), Reward.decided_at < decision_cutoff),
@@ -102,7 +103,7 @@ async def list_partners(
             await session.execute(
                 select(
                     Reward.agent_id,
-                    func.coalesce(func.sum(Reward.amount).filter(paid), 0),
+                    func.coalesce(func.sum(Reward.amount - Reward.credited_amount).filter(paid), 0),
                     func.count().filter(overdue),
                 )
                 .where(Reward.agent_id.in_(agent_ids), or_(paid, overdue))

@@ -32,7 +32,7 @@ logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/api/v1/site/admin/payouts", tags=["site admin api"])
 Session = Annotated[AsyncSession, Depends(get_session)]
 
-StatusFilter = Literal["pending", "scheduled", "overdue", "paid", "rejected"]
+StatusFilter = Literal["pending", "scheduled", "overdue", "paid", "rejected", "credited"]
 MAX_OVERDUE_DAYS = 365
 
 
@@ -149,7 +149,7 @@ async def calendar_page(
                     is_today=day.is_today,
                     entries=[_entry(row) for row in day.rows],
                     total_amount_label=format_amount(
-                        sum((row.reward.amount or 0) for row in day.rows)
+                        sum((row.reward.cash_amount or 0) for row in day.rows)
                     ),
                 )
                 for day in week
@@ -171,7 +171,7 @@ async def _tell_partner(session: AsyncSession, reward: Reward) -> None:
     agent = await session.get(Agent, reward.agent_id)
     if agent is None:
         return
-    amount = format_amount(reward.amount)
+    amount = format_amount(reward.cash_amount)
     text = f"Ваша выплата на сумму {amount} произведена."
     channels = []
     if agent.email:

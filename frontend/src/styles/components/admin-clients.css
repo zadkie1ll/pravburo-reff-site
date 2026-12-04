@@ -304,3 +304,38 @@
 .settlement-settings[open] > summary {
   margin-bottom: 20px;
 }
+.settlement-credit {
+  margin-top: 16px;
+  border-top: 1px solid var(--line);
+  padding-top: 14px;
+}
+.settlement-credit summary {
+  color: var(--brand);
+  cursor: pointer;
+  font-weight: 600;
+}
+.settlement-credit fieldset {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+  border: 0;
+  padding: 0;
+  margin: 0;
+}
+.settlement-credit-history {
+  padding: 0;
+  list-style: none;
+}
+.settlement-credit-history li {
+  padding: 12px 0;
+  border-bottom: 1px solid var(--line);
+}
+.settlement-credit-history p {
+  margin: 6px 0 0;
+  color: var(--muted);
+}
+.settlement-badge.credited,
+.status-credited {
+  color: #356a99;
+  background: #eaf3ff;
+}

@@ -25,6 +25,7 @@ async def check_payout_reminders() -> None:
             .where(
                 Reward.status == RewardStatus.APPROVED,
                 Reward.paid_at.is_(None),
+                Reward.amount > Reward.credited_amount,
                 or_(Reward.decided_at.is_not(None), Reward.payout_due_date.is_not(None)),
             )
         )

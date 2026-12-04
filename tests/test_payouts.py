@@ -3,7 +3,14 @@ from decimal import Decimal
 from types import SimpleNamespace
 
 from pravburo_ref_common.database import get_session
-from pravburo_ref_common.models import Agent, AgentRole, EmploymentFormat, RewardStatus, RewardType
+from pravburo_ref_common.models import (
+    Agent,
+    AgentRole,
+    EmploymentFormat,
+    Reward,
+    RewardStatus,
+    RewardType,
+)
 
 from src.core.payout_pdf import build_payouts_pdf
 from src.main import app
@@ -15,10 +22,10 @@ from src.services.payouts import (
 )
 
 
-def _reward(**overrides) -> SimpleNamespace:
+def _reward(**overrides) -> Reward:
     defaults = dict(status=RewardStatus.PENDING, paid_at=None, amount=None)
     defaults.update(overrides)
-    return SimpleNamespace(**defaults)
+    return Reward(**defaults)
 
 
 def test_payout_status_slug_rejected_takes_priority() -> None:

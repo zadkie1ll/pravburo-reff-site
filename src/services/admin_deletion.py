@@ -67,6 +67,8 @@ def _state(rows):
 
 
 def _history_paid(record, curator_only=False):
+    if (record.workflow_data or {}).get("credits"):
+        return True
     data = (record.workflow_data or {}).get("input", {})
     keys = (
         ("curator_paid_on",)

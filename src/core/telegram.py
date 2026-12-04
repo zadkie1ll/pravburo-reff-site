@@ -217,7 +217,7 @@ def build_payout_due_message(
             "Наступила дата запланированной выплаты",
             f"Партнёр: {_value_or_dash(agent.display_name)} (#{agent.id})",
             f"Клиент: {client_name}",
-            f"Сумма: {reward.amount}",
+            f"Сумма: {reward.cash_amount}",
             f"Плановая дата: {target_date.isoformat()}",
         ]
     )
@@ -237,7 +237,7 @@ def build_payout_overdue_message(
             f"Выплата просрочена на {days_overdue} дн.",
             f"Партнёр: {_value_or_dash(agent.display_name)} (#{agent.id})",
             f"Клиент: {client_name}",
-            f"Сумма: {reward.amount}",
+            f"Сумма: {reward.cash_amount}",
             f"Плановая дата: {target_date.isoformat()}",
         ]
     )

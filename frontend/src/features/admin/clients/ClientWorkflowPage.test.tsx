@@ -114,3 +114,72 @@ it("marks main and bonus paid using the current version and explicit date, then 
     screen.queryByRole("button", { name: "Основная и бонус выплачены" }),
   ).not.toBeInTheDocument();
 });
+
+it("records a partial legal-services credit for the client before deposit payment", async () => {
+  const workflow: ClientWorkflow = {
+    version: 1,
+    input: {
+      version: 0,
+      contract_date: "2026-06-08",
+      first_payment: "0",
+      deposit_paid_on: null,
+      paid_in_full: false,
+      advance_amount: "0",
+      main_amount: "13000",
+      curator_amount: "0",
+      advance_due_on: null,
+      main_due_on: null,
+      advance_paid_on: null,
+      main_paid_on: null,
+      curator_paid_on: null,
+    },
+    status_label: "Ждём оплаты депозита клиентом",
+    outstanding: "0",
+    curator_name: null,
+    curator_id: null,
+    stages: [
+      {
+        key: "main",
+        label: "Основная сумма агенту",
+        amount: "13000",
+        remaining_amount: "13000",
+        credited_amount: "0",
+        can_credit: true,
+        due_on: null,
+        paid_on: null,
+        status: "waiting",
+        reward_id: null,
+        recipient: null,
+        historical: false,
+      },
+    ],
+    credits: [],
+  };
+  const api = mockApi({
+    "/client-workflows/1": {
+      body: { id: 1, agent_id: 7, full_name: "Мама", workflow },
+    },
+    "/client-workflows/1/main/credit": { body: workflow },
+  });
+  vi.spyOn(window, "confirm").mockReturnValue(true);
+  renderWithProviders(
+    <Routes>
+      <Route path="/admin/clients/:id/workflow" element={<ClientWorkflowPage />} />
+    </Routes>,
+    "/admin/clients/1/workflow",
+  );
+  const user = userEvent.setup();
+  await user.click(await screen.findByText("Зачесть в оплату РЮ"));
+  await user.selectOptions(screen.getByLabelText("За кого зачесть"), "client");
+  await user.clear(screen.getByLabelText("Сумма зачёта, ₽"));
+  await user.type(screen.getByLabelText("Сумма зачёта, ₽"), "5000");
+  await user.click(screen.getByRole("button", { name: "Сохранить зачёт" }));
+  await waitFor(() =>
+    expect(sentBody(api, "/client-workflows/1/main/credit")).toMatchObject({
+      amount: "5000",
+      beneficiary: "client",
+      version: 1,
+    }),
+  );
+  expect(screen.queryByLabelText("Фактическая дата выплаты")).not.toBeInTheDocument();
+});

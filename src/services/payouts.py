@@ -27,6 +27,7 @@ STATUS_LABELS = {
     "pending": "Ожидает решения",
     "scheduled": "Запланировано",
     "paid": "Выплачено",
+    "credited": "Зачтено в оплату РЮ",
     "rejected": "Отклонено",
 }
 
@@ -39,12 +40,15 @@ PAGE_STATUS_LABELS = {
     "ignored": PAYOUT_STAGE_LABELS["UC_1BEALQ"],
     "scheduled": "Запланировано",
     "paid": "Выплачено",
+    "credited": "Зачтено в оплату РЮ",
     "rejected": "Отклонено",
 }
 STAGE_STATUS_SLUGS = {"UC_4FX5NE": "deposit", "UC_1BEALQ": "ignored"}
 
 
 def payout_status_slug(reward: Reward) -> str:
+    if reward.fully_credited:
+        return "credited"
     if reward.status == RewardStatus.REJECTED:
         return "rejected"
     if reward.status == RewardStatus.PENDING:
@@ -120,8 +124,16 @@ async def get_payout_rows(
                 type_label=REWARD_TYPE_LABELS.get(reward.reward_type, reward.reward_type.value),
                 status_label=PAGE_STATUS_LABELS[slug],
                 status_slug=slug,
-                amount_label=format_amount(reward.amount),
-                payout_date_label=reward.paid_at.strftime("%d.%m.%Y") if reward.paid_at else "—",
+                amount_label=format_amount(
+                    reward.credited_amount if reward.fully_credited else reward.cash_amount
+                ),
+                payout_date_label=(
+                    reward.credited_on.strftime("%d.%m.%Y")
+                    if reward.fully_credited and reward.credited_on
+                    else reward.paid_at.strftime("%d.%m.%Y")
+                    if reward.paid_at
+                    else "—"
+                ),
                 rejection_reason=(reward.rejection_reason or "") if slug == "rejected" else "",
             )
         )
@@ -182,16 +194,16 @@ def build_finance_summary(rewards: list[Reward]) -> FinanceSummary:
     now = datetime.now(UTC)
 
     for reward in rewards:
-        if reward.amount is None:
+        if reward.cash_amount is None:
             continue
         if reward.paid_at is not None:
-            total_paid += reward.amount
+            total_paid += reward.cash_amount
             if reward.paid_at.year == now.year and reward.paid_at.month == now.month:
-                this_month += reward.amount
+                this_month += reward.cash_amount
             continue
         slug = payout_status_slug(reward)
         if slug in ("pending", "scheduled"):
-            pending_by_slug[slug] = pending_by_slug.get(slug, Decimal(0)) + reward.amount
+            pending_by_slug[slug] = pending_by_slug.get(slug, Decimal(0)) + reward.cash_amount
 
     pending_labels = {
         "pending": "Ожидает подтверждения",

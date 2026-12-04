@@ -83,7 +83,7 @@ def test_payout_details_changed_message_contains_agent_details() -> None:
 
 
 def test_payout_due_message_contains_target_date_and_amount() -> None:
-    reward = SimpleNamespace(amount="15000.00")
+    reward = SimpleNamespace(cash_amount="15000.00")
     agent = SimpleNamespace(id=5, display_name="Ольга Партнёрова")
 
     message = build_payout_due_message(reward, agent, "Иван Клиентов", date(2026, 9, 15))
@@ -96,12 +96,10 @@ def test_payout_due_message_contains_target_date_and_amount() -> None:
 
 
 def test_payout_overdue_message_contains_days_overdue() -> None:
-    reward = SimpleNamespace(amount="8000.00")
+    reward = SimpleNamespace(cash_amount="8000.00")
     agent = SimpleNamespace(id=6, display_name="Зина Партнёрова")
 
-    message = build_payout_overdue_message(
-        reward, agent, "Анна Клиентова", date(2026, 9, 10), 3
-    )
+    message = build_payout_overdue_message(reward, agent, "Анна Клиентова", date(2026, 9, 10), 3)
 
     assert "Выплата просрочена на 3 дн." in message
     assert "Партнёр: Зина Партнёрова (#6)" in message

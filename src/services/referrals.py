@@ -153,13 +153,13 @@ def _reward_totals(rewards: list[Reward]) -> str:
     paid = Decimal(0)
     expected = Decimal(0)
     for reward in rewards:
-        if reward.amount is None:
+        if reward.cash_amount is None:
             continue
         slug = payout_status_slug(reward)
         if slug == "paid":
-            paid += reward.amount
+            paid += reward.cash_amount
         elif slug in ("pending", "scheduled"):
-            expected += reward.amount
+            expected += reward.cash_amount
     if not paid and not expected:
         return "—"
     # Неразрывные пробелы: строка может переноситься только между "выплачено" и "ожидается".
