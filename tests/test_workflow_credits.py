@@ -53,20 +53,16 @@ async def test_credit_before_deposit_reduces_future_cash_and_preserves_audit(ful
     try:
         async with session_factory() as session:
             record = await session.get(ExistingClientImport, app_id)
-            body = WorkflowInput(contract_date=date(2026, 6, 8), main_amount=Decimal("13000"))
+            body = WorkflowInput(
+                contract_date=date(2026, 6, 8),
+                main_amount=Decimal("13000"),
+                initial_credits=[
+                    dict(kind="main", amount="5000", credited_on="2026-06-09", beneficiary="agent")
+                ],
+            )
             await save_workflow(session, record, body, agent_id)
             await session.commit()
-            await credit_stage(
-                session,
-                record,
-                version=1,
-                kind="main",
-                amount=Decimal("5000"),
-                credited_on=date(2026, 6, 9),
-                beneficiary="agent",
-                admin_id=agent_id,
-            )
-            await session.commit()
+            body.initial_credits = []
             with pytest.raises(WorkflowConflict):
                 await credit_stage(
                     session,

@@ -170,6 +170,7 @@ export function useUpdateClient(id: number) {
 }
 
 export interface WorkflowInput {
+  initial_credits?: { kind: string; amount: string; credited_on: string; beneficiary: string }[];
   version: number;
   contract_status?: "not_signed" | "date_unknown" | "signed";
   contract_date: string | null;

@@ -136,6 +136,10 @@ describe("existing client import", () => {
     expect(mainDeadline).toHaveValue("2026-07-10");
     await user.click(screen.getByRole("button", { name: "Вернуть автоматический срок" }));
     expect(mainDeadline).toHaveValue("2026-07-06");
+    await user.click(screen.getByLabelText("Внести зачёт при добавлении клиента"));
+    await user.selectOptions(screen.getByLabelText("За кого зачесть"), "client");
+    await user.type(screen.getByLabelText("Сумма зачёта, ₽"), "5000");
+    fireEvent.change(screen.getByLabelText("Дата зачёта"), { target: { value: "2026-06-10" } });
     await user.clear(screen.getByLabelText("ФИО клиента"));
     await user.type(screen.getByLabelText("ФИО клиента"), "Иван Исправленный");
     await user.type(screen.getByLabelText("Заметка"), "Проверено");
@@ -151,6 +155,9 @@ describe("existing client import", () => {
       current_amount: null,
       admin_note: "Проверено",
       workflow: {
+        initial_credits: [
+          { kind: "main", amount: "5000", credited_on: "2026-06-10", beneficiary: "client" },
+        ],
         contract_date: "2026-06-08",
         deposit_paid_on: "2026-06-15",
         advance_due_on: null,

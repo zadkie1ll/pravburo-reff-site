@@ -22,6 +22,18 @@ export function readWorkflow(form: HTMLFormElement, version = 0): WorkflowInput 
   const optional = (key: string) => text(key) || null;
   return {
     version,
+    ...(data.has("wf_credit_enabled")
+      ? {
+          initial_credits: [
+            {
+              kind: text("credit_kind"),
+              amount: text("credit_amount"),
+              credited_on: text("credit_date"),
+              beneficiary: text("credit_beneficiary"),
+            },
+          ],
+        }
+      : {}),
     contract_status: text("contract_status") as WorkflowInput["contract_status"],
     contract_date: optional("contract_date"),
     first_payment: text("first_payment") || "0",
@@ -99,6 +111,7 @@ export function WorkflowFields({
   paidInFull?: boolean;
 }) {
   const initial = workflow?.input;
+  const [creditEnabled, setCreditEnabled] = useState(false);
   const [contractStatus, setContractStatus] = useState(
     initial?.contract_status ?? (initial?.contract_date ? "signed" : "not_signed"),
   );
@@ -333,6 +346,66 @@ export function WorkflowFields({
               <input type="hidden" name="wf_curator_amount" value="0" />
             )}
           </fieldset>
+          {!workflow && (
+            <fieldset className="settlement-block">
+              <legend>Зачёт вознаграждения в оплату РЮ</legend>
+              <label className="settlement-check">
+                <input
+                  type="checkbox"
+                  name="wf_credit_enabled"
+                  checked={creditEnabled}
+                  onChange={(event) => setCreditEnabled(event.target.checked)}
+                />
+                Внести зачёт при добавлении клиента
+              </label>
+              {creditEnabled && (
+                <div className="admin-form-grid">
+                  <label>
+                    Из какой выплаты
+                    <select name="wf_credit_kind" defaultValue="main">
+                      <option value="main">Основная сумма агенту</option>
+                      <option value="advance">Аванс агенту</option>
+                      <option value="bonus">Бонус 100%</option>
+                      {curator && <option value="curator">Выплата куратору</option>}
+                    </select>
+                  </label>
+                  <label>
+                    За кого зачесть
+                    <select name="wf_credit_beneficiary" defaultValue="agent">
+                      <option value="agent">За агента</option>
+                      <option value="client">За этого клиента</option>
+                    </select>
+                  </label>
+                  <Field
+                    label="Сумма зачёта, ₽"
+                    name="wf_credit_amount"
+                    type="number"
+                    min="0.01"
+                    max="9999999999.99"
+                    step="0.01"
+                    required
+                  />
+                  <Field
+                    label="Дата зачёта"
+                    name="wf_credit_date"
+                    type="date"
+                    min={contractDate || "2000-01-01"}
+                    max={new Intl.DateTimeFormat("sv-SE", { timeZone: "Europe/Moscow" }).format(
+                      new Date(),
+                    )}
+                    defaultValue={new Intl.DateTimeFormat("sv-SE", {
+                      timeZone: "Europe/Moscow",
+                    }).format(new Date())}
+                    required
+                  />
+                </div>
+              )}
+              <p className="admin-form-help">
+                Укажите всю сумму выплаты или её часть. Зачёт сохранится вместе с клиентом. Депозит
+                учитывается отдельно.
+              </p>
+            </fieldset>
+          )}
           <p className="admin-form-help">
             Сохранение создаёт текущие начисления по заполненным условиям. Уже выплаченное до
             переноса сохраняется только как история.

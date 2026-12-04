@@ -43,6 +43,13 @@ class WorkflowConflict(ValueError):
     pass
 
 
+class InitialCredit(BaseModel):
+    kind: Literal["advance", "main", "bonus", "curator"]
+    amount: Money
+    credited_on: Day
+    beneficiary: Literal["agent", "client"]
+
+
 class WorkflowInput(BaseModel):
     model_config = ConfigDict(extra="forbid")
     version: int = Field(default=0, ge=0)
@@ -59,6 +66,7 @@ class WorkflowInput(BaseModel):
     advance_paid_on: Day | None = None
     main_paid_on: Day | None = None
     curator_paid_on: Day | None = None
+    initial_credits: list[InitialCredit] = Field(default_factory=list, max_length=20, exclude=True)
 
     @model_validator(mode="after")
     def validate_dates(self):
@@ -206,6 +214,8 @@ async def save_workflow(
     session: AsyncSession, record: ExistingClientImport, body: WorkflowInput, admin_id: int
 ) -> None:
     old = record.workflow_data
+    if old is not None and body.initial_credits:
+        raise WorkflowConflict("Добавляйте зачёты через отдельную кнопку в карточке выплаты")
     if body.version != (old or {}).get("version", 0):
         raise WorkflowConflict("Данные уже изменены. Обновите страницу перед сохранением")
     if old is None:
@@ -331,6 +341,17 @@ async def save_workflow(
     )
     # Keep the old singular editor from repricing a structured settlement.
     record.current_reward_id = None
+    for credit in body.initial_credits:
+        await credit_stage(
+            session,
+            record,
+            version=record.workflow_data["version"],
+            kind=credit.kind,
+            amount=credit.amount,
+            credited_on=credit.credited_on,
+            beneficiary=credit.beneficiary,
+            admin_id=admin_id,
+        )
     logger.info(
         "Client settlement saved: application_id=%s admin_id=%s", record.application_id, admin_id
     )
