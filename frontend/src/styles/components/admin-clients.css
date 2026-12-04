@@ -304,24 +304,6 @@
 .settlement-settings[open] > summary {
   margin-bottom: 20px;
 }
-.settlement-credit {
-  margin-top: 16px;
-  border-top: 1px solid var(--line);
-  padding-top: 14px;
-}
-.settlement-credit summary {
-  color: var(--brand);
-  cursor: pointer;
-  font-weight: 600;
-}
-.settlement-credit fieldset {
-  display: grid;
-  gap: 12px;
-  min-width: 0;
-  border: 0;
-  padding: 0;
-  margin: 0;
-}
 .settlement-credit-history {
   padding: 0;
   list-style: none;
@@ -338,4 +320,71 @@
 .status-credited {
   color: #356a99;
   background: #eaf3ff;
+}
+
+.workflow-credits {
+  margin: 24px 0;
+  border-color: #b8d5ef;
+  border-top: 4px solid #438bd0;
+}
+.workflow-credits-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+.workflow-credits-heading h2 {
+  margin: 0;
+  font-size: 24px;
+}
+.workflow-credits-heading > strong {
+  color: #355f85;
+  font-size: 15px;
+}
+.workflow-credit-source {
+  margin: 20px 0 16px;
+}
+.workflow-credit-fields {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 16px;
+  min-width: 0;
+  padding: 0;
+  margin: 0;
+  border: 0;
+}
+.workflow-credit-fields label,
+.workflow-credit-fields select {
+  min-width: 0;
+}
+.workflow-credit-actions {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 12px;
+}
+.workflow-credit-empty {
+  padding: 16px;
+  border-radius: 12px;
+  background: #f3f7fb;
+  color: var(--muted);
+  line-height: 1.6;
+  margin-bottom: 0;
+}
+.workflow-credit-history {
+  margin-top: 24px;
+}
+.workflow-credit-history h3 {
+  margin-bottom: 0;
+  font-size: 17px;
+}
+@media (max-width: 720px) {
+  .workflow-credit-fields {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .workflow-credit-actions {
+    justify-content: flex-start;
+  }
 }

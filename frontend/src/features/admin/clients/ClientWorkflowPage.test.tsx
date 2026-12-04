@@ -110,6 +110,9 @@ it("marks main and bonus paid using the current version and explicit date, then 
     }),
   );
   expect(await screen.findByText("Всё выплачено")).toBeInTheDocument();
+  expect(screen.getByRole("region", { name: "Зачёт в оплату РЮ" })).toBeVisible();
+  expect(screen.getByText(/Доступного остатка для зачёта нет/)).toBeVisible();
+
   expect(
     screen.queryByRole("button", { name: "Основная и бонус выплачены" }),
   ).not.toBeInTheDocument();
@@ -169,7 +172,9 @@ it("records a partial legal-services credit for the client before deposit paymen
     "/admin/clients/1/workflow",
   );
   const user = userEvent.setup();
-  await user.click(await screen.findByText("Зачесть в оплату РЮ"));
+  expect(await screen.findByRole("heading", { name: "Зачёт в оплату РЮ" })).toBeVisible();
+  expect(screen.getByLabelText("Сумма зачёта, ₽")).toBeVisible();
+  expect(screen.getByLabelText("Сумма зачёта, ₽").closest("details")).toBeNull();
   await user.selectOptions(screen.getByLabelText("За кого зачесть"), "client");
   await user.clear(screen.getByLabelText("Сумма зачёта, ₽"));
   await user.type(screen.getByLabelText("Сумма зачёта, ₽"), "5000");

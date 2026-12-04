@@ -9,9 +9,9 @@ import {
   useSaveClientWorkflow,
   usePayWorkflow,
   useCreditWorkflow,
-  type WorkflowStage,
   type ClientWorkflow,
 } from "./api";
+import { WorkflowCredits } from "./WorkflowCredits";
 import { DeleteRecordButton } from "../deletions/DeleteRecordButton";
 import { WorkflowFields, readWorkflow, workflowError, rubles, dateLabel } from "./WorkflowFields";
 
@@ -74,6 +74,18 @@ export function ClientWorkflowPage() {
           {workflowError(save.error || pay.error || credit.error)}
         </p>
       )}
+      <WorkflowCredits
+        key={workflow?.version ?? "empty"}
+        workflow={workflow}
+        clientName={name}
+        busy={busy}
+        onCredit={(body) =>
+          credit.mutate(
+            { ...body, version: workflow!.version },
+            { onSuccess: () => setNotice("Зачёт в оплату юридических услуг сохранён") },
+          )
+        }
+      />
       {workflow?.input.contract_date && (
         <section className="settlement-stage-grid" aria-label="Состояние выплат">
           {workflow.stages.map((stage) => (
@@ -103,20 +115,6 @@ export function ClientWorkflowPage() {
                       : "Ещё не выплачено"}
                 </dd>
               </dl>
-              {stage.can_credit && (
-                <CreditForm
-                  key={`${stage.key}-${workflow.version}`}
-                  stage={stage}
-                  busy={busy}
-                  contractDate={workflow.input.contract_date!}
-                  onCredit={(body) =>
-                    credit.mutate(
-                      { ...body, kind: stage.key, version: workflow.version },
-                      { onSuccess: () => setNotice("Зачёт в оплату юридических услуг сохранён") },
-                    )
-                  }
-                />
-              )}
               {stage.historical && <p className="hint">Выплачено до переноса</p>}
               {stage.status === "ready" &&
                 (stage.key !== "bonus" ||
@@ -145,22 +143,6 @@ export function ClientWorkflowPage() {
                 )}
             </article>
           ))}
-        </section>
-      )}
-      {!!workflow?.credits?.length && (
-        <section className="card mt-20">
-          <h2>История зачётов в оплату РЮ</h2>
-          <ul className="settlement-credit-history">
-            {workflow.credits.map((entry, index) => (
-              <li key={index}>
-                <strong>{rubles(entry.amount)}</strong> · {dateLabel(entry.date)}
-                <p>
-                  {entry.beneficiary === "agent" ? "За агента" : `За клиента: ${name}`} ·{" "}
-                  {workflow.stages.find((stage) => stage.key === entry.kind)?.label}
-                </p>
-              </li>
-            ))}
-          </ul>
         </section>
       )}
       <section className="card mt-20">
@@ -224,86 +206,5 @@ function PaymentButton({
               : "Аванс выплачен"}
       </button>
     </form>
-  );
-}
-
-function CreditForm({
-  stage,
-  busy,
-  contractDate,
-  onCredit,
-}: {
-  stage: WorkflowStage;
-  busy: boolean;
-  contractDate: string;
-  onCredit: (body: {
-    amount: string;
-    credited_on: string;
-    beneficiary: "agent" | "client";
-  }) => void;
-}) {
-  const today = new Intl.DateTimeFormat("sv-SE", { timeZone: "Europe/Moscow" }).format(new Date());
-  const remaining = stage.remaining_amount ?? stage.amount;
-  const [amount, setAmount] = useState(remaining);
-  const [date, setDate] = useState(today);
-  const [beneficiary, setBeneficiary] = useState<"agent" | "client">("agent");
-  return (
-    <details className="settlement-credit">
-      <summary>Зачесть в оплату РЮ</summary>
-      <form
-        className="settlement-pay"
-        onSubmit={(event) => {
-          event.preventDefault();
-          if (
-            window.confirm(
-              `Зачесть ${rubles(amount)} в оплату юридических услуг ${beneficiary === "agent" ? "за агента" : "за этого клиента"}?`,
-            )
-          ) {
-            onCredit({ amount, credited_on: date, beneficiary });
-          }
-        }}
-      >
-        <fieldset disabled={busy}>
-          <label>
-            За кого зачесть
-            <select
-              value={beneficiary}
-              onChange={(event) => setBeneficiary(event.target.value as "agent" | "client")}
-            >
-              <option value="agent">За агента</option>
-              <option value="client">За этого клиента</option>
-            </select>
-          </label>
-          <Field
-            label="Сумма зачёта, ₽"
-            type="number"
-            min="0.01"
-            step="0.01"
-            max={remaining}
-            required
-            value={amount}
-            onChange={(event) => setAmount(event.target.value)}
-          />
-          <button type="button" className="nav-link" onClick={() => setAmount(remaining)}>
-            Весь остаток
-          </button>
-          <Field
-            label="Дата зачёта"
-            type="date"
-            min={contractDate}
-            max={today}
-            required
-            value={date}
-            onChange={(event) => setDate(event.target.value)}
-          />
-          <p className="hint">
-            Зачёт уменьшает остаток вознаграждения. Депозит учитывается отдельно.
-          </p>
-          <button type="submit" className="button">
-            Сохранить зачёт
-          </button>
-        </fieldset>
-      </form>
-    </details>
   );
 }
